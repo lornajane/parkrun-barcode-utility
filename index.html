@@ -11,8 +11,14 @@
 body{margin:0;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;background:#2b233b;color:#fff;font:16px system-ui,sans-serif}
 #q{width:min(86vw,60dvh,420px);aspect-ratio:1;background:#fff;border-radius:12px}
 #q svg{display:block;width:100%;height:100%}
-#l{font:700 12vw/1 ui-monospace,monospace;letter-spacing:.05em}
-@media(min-width:500px){#l{font-size:3.5rem}}
+#l{font:700 10vw/1 ui-monospace,monospace;letter-spacing:.05em;min-height:1em;text-align:center}
+@media(min-width:500px){#l{font-size:3rem}}
+.t{display:flex;gap:8px}
+.t button{width:auto;height:2.6rem;padding:0 1.2rem;font-size:1.1rem;background:#443a5c}
+.t button[aria-selected=true]{background:#6b5b95}
+[data-t=p] #fa,[data-t=a] #fp{display:none}
+form{margin:0}
+#go{width:auto;padding:0 1rem;font-size:1.3rem}
 .r{display:flex;gap:8px;align-items:center}
 input,button{font:inherit;font-size:2rem;border:0;border-radius:10px;text-align:center;height:3.4rem}
 input{width:8ch;background:#fff;color:#000}
@@ -20,14 +26,22 @@ button{width:3.4rem;background:#6b5b95;color:#fff}
 button:active{background:#8a79b8}
 </style>
 </head>
-<body>
+<body data-t="p">
+<div class="t" role="tablist">
+<button id="tp" role="tab">Position</button>
+<button id="ta" role="tab">Athlete</button>
+</div>
 <div id="q"></div>
 <div id="l"></div>
-<div class="r">
+<div class="r" id="fp">
 <button id="m" aria-label="Previous">−</button>
 <input id="n" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="1–9999" autocomplete="off" aria-label="Position number">
 <button id="p" aria-label="Next">+</button>
 </div>
+<form class="r" id="fa">
+<input id="a" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="10" placeholder="Athlete no." autocomplete="off" aria-label="Athlete number" style="width:11ch">
+<button id="go">Show</button>
+</form>
 <script>
 // Minimal QR encoder: version 1 (21x21), byte mode, ECC Q, mask 0. Max 11 chars.
 function qr(t){
@@ -69,23 +83,32 @@ function qr(t){
   }
   return m;
 }
-const $=id=>document.getElementById(id),n=$('n');
-function draw(){
-  const v=n.value.replace(/\D/g,'').slice(0,4);
-  if(n.value!==v)n.value=v;
-  const t='P'+v.padStart(4,'0'),m=qr(t);
+const $=id=>document.getElementById(id),n=$('n'),a=$('a');
+const P=new URLSearchParams(location.search);
+const ls=k=>{try{return localStorage[k]||''}catch(e){return''}};
+const sv=(k,v)=>{try{localStorage[k]=v}catch(e){}};
+const dg=(v,l)=>(v||'').replace(/\D/g,'').slice(0,l);
+let av=dg(P.get('athlete')||ls('a'),10);
+function show(t){
   let p='';
-  m.forEach((row,y)=>row.forEach((c,x)=>{if(c)p+=`M${x+4} ${y+4}h1v1h-1z`}));
-  $('q').innerHTML=`<svg viewBox="0 0 29 29" shape-rendering="crispEdges"><path d="${p}"/></svg>`;
-  $('l').textContent=t;
-  try{localStorage.n=v}catch(e){}
+  if(t)qr(t).forEach((row,y)=>row.forEach((c,x)=>{if(c)p+=`M${x+4} ${y+4}h1v1h-1z`}));
+  $('q').innerHTML=t?`<svg viewBox="0 0 29 29" shape-rendering="crispEdges"><path d="${p}"/></svg>`:'';
+  $('l').textContent=t||'Enter athlete number';
 }
-const step=d=>{n.value=Math.min(9999,Math.max(0,(+n.value||0)+d));draw()};
-n.oninput=draw;
+function pos(){const v=dg(n.value,4);n.value=v;show('P'+v.padStart(4,'0'));sv('n',v)}
+function tab(t){document.body.dataset.t=t;sv('t',t);
+  $('tp').setAttribute('aria-selected',t=='p');$('ta').setAttribute('aria-selected',t=='a');
+  t=='p'?pos():show(av&&'A'+av)}
+$('tp').onclick=()=>tab('p');
+$('ta').onclick=()=>tab('a');
+n.oninput=pos;
+const step=d=>{n.value=Math.min(9999,Math.max(0,(+n.value||0)+d));pos()};
 $('m').onclick=()=>step(-1);
 $('p').onclick=()=>step(1);
-try{n.value=localStorage.n||''}catch(e){}
-draw();
+$('fa').onsubmit=e=>{e.preventDefault();av=dg(a.value,10);a.value=av;sv('a',av);show(av&&'A'+av);a.blur()};
+n.value=dg(P.get('code')||ls('n'),4);
+a.value=av;
+tab(P.has('athlete')?'a':P.has('code')?'p':ls('t')||'p');
 // PWA: manifest (inline) + offline cache
 const u=location.href.split('#')[0];
 const mf={name:'Barcode Rescue',short_name:'Rescue',start_url:u,display:'standalone',background_color:'#2b233b',theme_color:'#2b233b',
