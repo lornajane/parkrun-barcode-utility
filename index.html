@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2b233b">
+<title>Barcode Rescue</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='18' fill='%232b233b'/%3E%3Cpath d='M20 20h24v24H20zM56 20h24v24H56zM20 56h24v24H20zM56 56h12v12H56zM68 68h12v12H68z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100dvh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;padding:16px;background:#2b233b;color:#fff;font:16px system-ui,sans-serif}
+#q{width:min(86vw,60dvh,420px);aspect-ratio:1;background:#fff;border-radius:12px}
+#q svg{display:block;width:100%;height:100%}
+#l{font:700 12vw/1 ui-monospace,monospace;letter-spacing:.05em}
+@media(min-width:500px){#l{font-size:3.5rem}}
+.r{display:flex;gap:8px;align-items:center}
+input,button{font:inherit;font-size:2rem;border:0;border-radius:10px;text-align:center;height:3.4rem}
+input{width:8ch;background:#fff;color:#000}
+button{width:3.4rem;background:#6b5b95;color:#fff}
+button:active{background:#8a79b8}
+</style>
+</head>
+<body>
+<div id="q"></div>
+<div id="l"></div>
+<div class="r">
+<button id="m" aria-label="Previous">−</button>
+<input id="n" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="1–9999" autocomplete="off" aria-label="Position number">
+<button id="p" aria-label="Next">+</button>
+</div>
+<script>
+// Minimal QR encoder: version 1 (21x21), byte mode, ECC Q, mask 0. Max 11 chars.
+function qr(t){
+  const S=21,E=[],L=[];
+  for(let i=0,x=1;i<255;i++){E[i]=x;L[x]=i;x<<=1;if(x>255)x^=285}
+  const M=(a,b)=>a&&b?E[(L[a]+L[b])%255]:0;
+  let g=[1];
+  for(let i=0;i<13;i++){const n=[...g,0];g.forEach((c,j)=>n[j+1]^=M(c,E[i]));g=n}
+  let b='0100'+t.length.toString(2).padStart(8,0);
+  for(const c of t)b+=c.charCodeAt(0).toString(2).padStart(8,0);
+  b+='0000';while(b.length%8)b+=0;
+  const d=b.match(/.{8}/g).map(x=>parseInt(x,2));
+  for(let p=0;d.length<13;p^=1)d.push(p?17:236);
+  const e=Array(13).fill(0);
+  for(const v of d){const f=v^e.shift();e.push(0);for(let j=0;j<13;j++)e[j]^=M(g[j+1],f)}
+  const bits=[...d,...e].map(x=>x.toString(2).padStart(8,0)).join('');
+  const m=[...Array(S)].map(()=>Array(S).fill(0)),f=[...Array(S)].map(()=>Array(S).fill(0));
+  const s=(x,y,v)=>{m[y][x]=+v;f[y][x]=1};
+  for(const[ox,oy]of[[0,0],[14,0],[0,14]])
+    for(let a=-1;a<8;a++)for(let c=-1;c<8;c++){
+      const x=ox+a,y=oy+c;if(x<0||y<0||x>=S||y>=S)continue;
+      s(x,y,a>=0&&a<7&&c>=0&&c<7&&(a%6==0||c%6==0||(a>1&&a<5&&c>1&&c<5)))
+    }
+  for(let i=8;i<13;i++){s(i,6,i%2==0);s(6,i,i%2==0)}
+  let r=24<<10;for(let i=14;i>9;i--)if(r>>i&1)r^=0x537<<(i-10);
+  const F=(24<<10|r&1023)^0x5412,fb=i=>F>>i&1;
+  for(let i=0;i<6;i++)s(8,i,fb(i));
+  s(8,7,fb(6));s(8,8,fb(7));s(7,8,fb(8));
+  for(let i=9;i<15;i++)s(14-i,8,fb(i));
+  for(let i=0;i<8;i++)s(S-1-i,8,fb(i));
+  for(let i=8;i<15;i++)s(8,S-15+i,fb(i));
+  s(8,S-8,1);
+  let k=0,up=1;
+  for(let c=20;c>0;c-=2){
+    if(c==6)c=5;
+    for(let j=0;j<S;j++){const y=up?20-j:j;
+      for(const x of[c,c-1])if(!f[y][x])m[y][x]=(+bits[k++]||0)^((x+y)%2==0)}
+    up^=1
+  }
+  return m;
+}
+const $=id=>document.getElementById(id),n=$('n');
+function draw(){
+  const v=n.value.replace(/\D/g,'').slice(0,4);
+  if(n.value!==v)n.value=v;
+  const t='P'+v.padStart(4,'0'),m=qr(t);
+  let p='';
+  m.forEach((row,y)=>row.forEach((c,x)=>{if(c)p+=`M${x+4} ${y+4}h1v1h-1z`}));
+  $('q').innerHTML=`<svg viewBox="0 0 29 29" shape-rendering="crispEdges"><path d="${p}"/></svg>`;
+  $('l').textContent=t;
+  try{localStorage.n=v}catch(e){}
+}
+const step=d=>{n.value=Math.min(9999,Math.max(0,(+n.value||0)+d));draw()};
+n.oninput=draw;
+$('m').onclick=()=>step(-1);
+$('p').onclick=()=>step(1);
+try{n.value=localStorage.n||''}catch(e){}
+draw();
+// PWA: manifest (inline) + offline cache
+const u=location.href.split('#')[0];
+const mf={name:'Barcode Rescue',short_name:'Rescue',start_url:u,display:'standalone',background_color:'#2b233b',theme_color:'#2b233b',
+  icons:[{src:document.querySelector('link[rel=icon]').href,sizes:'any',type:'image/svg+xml',purpose:'any'}]};
+const ml=document.createElement('link');ml.rel='manifest';
+ml.href=URL.createObjectURL(new Blob([JSON.stringify(mf)],{type:'application/manifest+json'}));
+document.head.append(ml);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
+</script>
+</body>
+</html>
